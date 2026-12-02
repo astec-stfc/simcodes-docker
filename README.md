@@ -2,7 +2,7 @@
 
 The simulation codes that [SIMBA](https://github.com/astec-stfc/simba) drives, in one image
 (`ghcr.io/astec-stfc/simcodes-docker:<tag>`, built by `.github/workflows/deploy.yaml`, which also flattens it to an
-Apptainer image). With it a machine needs Docker and nothing else, except for GPT.
+Apptainer image). With it a machine needs Docker, and its own copies of the codes the image cannot carry (below).
 
 The codes are compiled in a `build` stage; the image keeps only their install trees and the libraries they link
 (about 7 GB, most of it the conda environment). Running the workflow by hand on `master` publishes `:master`, which
@@ -42,7 +42,8 @@ Not in the image:
  * [MAD-X](https://github.com/MethodicalAcceleratorDesign/MAD-X), which SIMBA runs through `cpymad`: CERN's licence
    does not allow passing MAD-X on without permission, and `cpymad` has it built in. Install it yourself from PyPI (see
    [Codes you install yourself](#codes-you-install-yourself))
- * [GPT](https://www.pulsar.nl/gpt/), which is licensed
+ * [GPT](https://www.pulsar.nl/gpt/), which is licensed: mount your own installation (see
+   [Codes you install yourself](#codes-you-install-yourself))
  * [RF-Track](https://gitlab.cern.ch/rf-track): its licence (CERN proprietary) allows free use but does not say it may
    be redistributed. Install it yourself from PyPI, like `cpymad` (see
    [Codes you install yourself](#codes-you-install-yourself))
@@ -90,6 +91,16 @@ apptainer run --bind ~/astra:/simba-codes/ASTRA,~/csrtrack:/simba-codes/CSRTrack
 ```
 
 `~/astra` holds `Astra` and `generator`, `~/csrtrack` holds `csrtrack_1.204_Linux_x86_64_serial`, all executable.
+
+GPT is licensed by Pulsar Physics and comes with its licence key. Mount your installation (the directory with `bin/gpt`,
+`bin/gdfa`, `bin/mr`, ...) on the empty `/simba-codes/GPT`, and pass the key in `GPTLICENSE`:
+
+```bash
+docker run -e GPTLICENSE -v ~/gpt:/simba-codes/GPT:ro ... IMAGE
+```
+
+SIMBA, with `container_runtime`, mounts all three from its SimCodes directory (`<simcodes>/ASTRA`, `<simcodes>/CSRTrack`,
+`<simcodes>/GPT`) itself; `simba-codes fetch` downloads ASTRA and CSRTrack there from DESY.
 
 MAD-X (through `cpymad`) and RF-Track are Python packages on PyPI that the image cannot carry either. With
 `container_runtime`, SIMBA runs them in the host's Python, so `pip install cpymad RF_Track` there is all it takes. For

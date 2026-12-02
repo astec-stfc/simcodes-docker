@@ -250,14 +250,14 @@ print('wake_t OK')"
 # SIMBA layout: SIMBA can run inside this image with `simcodes=/simba-codes` and no container runtime
 #########################################################################
 # SIMBA looks for its codes under <simcodes>/<NAME>/ (the `posix` section of its Executables.yaml); the codes above
-# are built under other names, so the directories SIMBA expects are links to them.  ASTRA and CSRTrack are not in the
-# image (DESY's licence does not allow redistributing them): their directories are empty, for the user's own copies to be
-# mounted on (`-v ~/astra:/simba-codes/ASTRA:ro`, `--bind` for Apptainer).  /simba-codes/python is on the image's Python
-# path, after its own packages, for Python packages the image may not carry (cpymad, RF-Track) to be mounted on.  `elegant` and `Pelegant` are
-# looked up on PATH, and so are `ptarmigan` and `hipace`.  The OPAL profile script that SIMBA sources has nothing to
+# are built under other names, so the directories SIMBA expects are links to them.  ASTRA, CSRTrack and GPT are not in
+# the image (their licences do not allow redistributing them): their directories are empty, for the user's own copies to
+# be mounted on (`-v ~/astra:/simba-codes/ASTRA:ro`, `--bind` for Apptainer).  /simba-codes/python is on the image's
+# Python path, after its own packages, for Python packages the image may not carry (cpymad, RF-Track) to be mounted on.
+# `elegant` and `Pelegant` are looked up on PATH, and so are `ptarmigan` and `hipace`.  The OPAL profile script that SIMBA sources has nothing to
 # set: the image has the environment.
 RUN mkdir -p /simba-codes/OPAL/bin /simba-codes/OPAL/etc/profile.d && \
-    mkdir /simba-codes/ASTRA /simba-codes/CSRTrack /simba-codes/python && \
+    mkdir /simba-codes/ASTRA /simba-codes/CSRTrack /simba-codes/GPT /simba-codes/python && \
     echo /simba-codes/python > "$(/opt/conda/bin/python -c 'import site; print(site.getsitepackages()[0])')/simba-codes.pth" && \
     ln -s /simcodes/Genesis /simba-codes/Genesis && \
     ln -s /opt/conda /simba-codes/Bmad && \

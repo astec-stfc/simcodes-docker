@@ -5,9 +5,9 @@
 #
 # Every code has to start and do one small real thing.  This is not a physics test (the integration tests of
 # github.com/astec-stfc/simba-integration-tests compare the codes with each other through LAURA and SIMBA); it
-# catches a code that no longer links, starts, initialises MPI or finds its data.  GPT is licensed and not in the image;
-# ASTRA and CSRTrack are not in it either (DESY's licence), nor MAD-X (cpymad) or RF-Track (CERN's licences): they are tested only
-# when mounted on /simba-codes/ASTRA, /simba-codes/CSRTrack and /simba-codes/python.
+# catches a code that no longer links, starts, initialises MPI or finds its data.  GPT (licensed), ASTRA and
+# CSRTrack (DESY's licence), MAD-X (cpymad) and RF-Track (CERN's licences) are not in the image: ASTRA, CSRTrack and
+# MAD-X are tested only when mounted on /simba-codes/ASTRA, /simba-codes/CSRTrack and /simba-codes/python.
 # A `warn` step reports a known problem without failing the run.
 cd "$(mktemp -d)" || exit 1
 failed=0
@@ -183,7 +183,7 @@ step "SIMBA's posix layout resolves every code" bash -c '
     for f in Genesis/genesis4 OPAL/bin/opal Bmad/lib/libtao.so; do
         test -x "$SIMCODES/$f" || { echo "missing or not executable: $SIMCODES/$f"; exit 1; }
     done
-    test -d "$SIMCODES/ASTRA" && test -d "$SIMCODES/CSRTrack"
+    test -d "$SIMCODES/ASTRA" && test -d "$SIMCODES/CSRTrack" && test -d "$SIMCODES/GPT"
     python -c "import sys; assert \"/simba-codes/python\" in sys.path"
     test -f "$SIMCODES/OPAL/etc/profile.d/opal.sh"'
 

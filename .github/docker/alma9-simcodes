@@ -200,19 +200,22 @@ RUN conda install "impactx=26.10=nompi*" -c conda-forge -y --quiet && \
 #########################################################################
 # SIMBA and the Python simulation codes
 #########################################################################
-# SIMBA's own `simcodes` and `fbpic` extras (Ocelot, Xsuite, Cheetah, Wake-T, cpymad, FBPIC, ...), so the image has
+# SIMBA's own `simcodes` and `fbpic` extras (Ocelot, Xsuite, Cheetah, Wake-T, FBPIC, ...), so the image has
 # the versions SIMBA asks for, and SIMBA itself for running inside the image.  The latest release by default; e.g.
 # --build-arg SIMBA_SPEC="simba-accelerator[simcodes,fbpic]==0.7.2", or a git URL, for another.  Then Slipstream
 # (a GitHub release, not on PyPI).  FBPIC runs on the CPU here (a GPU needs cupy).
-# RF-Track is not here: its licence (CERN proprietary, free to use) does not say it may be redistributed, so users
-# `pip install RF_Track` themselves.
+# RF-Track is not here: its licence (CERN proprietary, free to use) does not say it may be redistributed.  Nor is
+# cpymad, which SIMBA's `simcodes` extra asks for: MAD-X is built into it, and CERN's licence for MAD-X does not allow
+# passing it on without permission.  It is uninstalled in the same step, so that no layer of the image has it.  Users
+# install both from PyPI into /simba-codes/python (see the SIMBA layout below).
 # Cheetah and Slipstream need torch, and torch from PyPI brings the CUDA libraries (several GB); the image runs on
 # CPUs, so the CPU build goes in first and pip keeps it.
 ARG SIMBA_SPEC="simba-accelerator[simcodes,fbpic]"
 ARG SLIPSTREAM_VERSION=v1.1.0
 RUN /opt/conda/bin/pip install --no-cache-dir --quiet torch --index-url https://download.pytorch.org/whl/cpu && \
     /opt/conda/bin/pip install --no-cache-dir --quiet "$SIMBA_SPEC" \
-        "slipstream-accel @ https://github.com/astec-stfc/slipstream/archive/refs/tags/${SLIPSTREAM_VERSION}.tar.gz"
+        "slipstream-accel @ https://github.com/astec-stfc/slipstream/archive/refs/tags/${SLIPSTREAM_VERSION}.tar.gz" && \
+    /opt/conda/bin/pip uninstall -y --quiet cpymad
 
 #########################################################################
 # Verify every code/package installed above is actually usable
@@ -233,15 +236,15 @@ RUN set -e; \
     echo "All simulation code binaries present, executable, and fully linked"
 
 RUN /opt/conda/bin/python3 -c "\
-import ocelot, xsuite, cheetah, wake_t, cpymad, torch, impactx, fbpic, slipstream, importlib.metadata as md, simba.Framework; \
+import ocelot, xsuite, cheetah, wake_t, torch, impactx, fbpic, slipstream, importlib.util, importlib.metadata as md, simba.Framework; \
+assert importlib.util.find_spec('cpymad') is None, 'cpymad (MAD-X) must not be in the image'; \
 assert not torch.cuda.is_available() and '+cpu' in torch.__version__, torch.__version__; \
 print('simba', md.version('simba-accelerator')); \
 print('impactx', md.version('impactx'), 'fbpic', md.version('fbpic'), 'slipstream', md.version('slipstream-accel')); \
 print('ocelot', ocelot.__version__); \
 print('xsuite', xsuite.__version__); \
 print('cheetah', cheetah.__version__); \
-print('wake_t OK'); \
-print('cpymad', cpymad.__version__)"
+print('wake_t OK')"
 
 #########################################################################
 # SIMBA layout: SIMBA can run inside this image with `simcodes=/simba-codes` and no container runtime
@@ -249,11 +252,13 @@ print('cpymad', cpymad.__version__)"
 # SIMBA looks for its codes under <simcodes>/<NAME>/ (the `posix` section of its Executables.yaml); the codes above
 # are built under other names, so the directories SIMBA expects are links to them.  ASTRA and CSRTrack are not in the
 # image (DESY's licence does not allow redistributing them): their directories are empty, for the user's own copies to be
-# mounted on (`-v ~/astra:/simba-codes/ASTRA:ro`, `--bind` for Apptainer).  `elegant` and `Pelegant` are
+# mounted on (`-v ~/astra:/simba-codes/ASTRA:ro`, `--bind` for Apptainer).  /simba-codes/python is on the image's Python
+# path, after its own packages, for Python packages the image may not carry (cpymad, RF-Track) to be mounted on.  `elegant` and `Pelegant` are
 # looked up on PATH, and so are `ptarmigan` and `hipace`.  The OPAL profile script that SIMBA sources has nothing to
 # set: the image has the environment.
 RUN mkdir -p /simba-codes/OPAL/bin /simba-codes/OPAL/etc/profile.d && \
-    mkdir /simba-codes/ASTRA /simba-codes/CSRTrack && \
+    mkdir /simba-codes/ASTRA /simba-codes/CSRTrack /simba-codes/python && \
+    echo /simba-codes/python > "$(/opt/conda/bin/python -c 'import site; print(site.getsitepackages()[0])')/simba-codes.pth" && \
     ln -s /simcodes/Genesis /simba-codes/Genesis && \
     ln -s /opt/conda /simba-codes/Bmad && \
     ln -s /simcodes/OPAL-install/bin/opal /simba-codes/OPAL/bin/opal && \

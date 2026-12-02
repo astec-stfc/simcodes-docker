@@ -6,8 +6,8 @@
 # Every code has to start and do one small real thing.  This is not a physics test (the integration tests of
 # github.com/astec-stfc/simba-integration-tests compare the codes with each other through LAURA and SIMBA); it
 # catches a code that no longer links, starts, initialises MPI or finds its data.  GPT is licensed and not in the image;
-# ASTRA and CSRTrack are not in it either (DESY's licence), and are tested only when mounted on /simba-codes/ASTRA and
-# /simba-codes/CSRTrack.
+# ASTRA and CSRTrack are not in it either (DESY's licence), nor MAD-X (cpymad) or RF-Track (CERN's licences): they are tested only
+# when mounted on /simba-codes/ASTRA, /simba-codes/CSRTrack and /simba-codes/python.
 # A `warn` step reports a known problem without failing the run.
 cd "$(mktemp -d)" || exit 1
 failed=0
@@ -126,12 +126,16 @@ step "Ocelot computes twiss" python -c "
 from ocelot import Drift, Quadrupole, MagneticLattice, Twiss, twiss
 lat = MagneticLattice([Quadrupole(l=0.2, k1=1.5), Drift(l=1.0), Quadrupole(l=0.2, k1=-1.5), Drift(l=1.0)])
 tws = twiss(lat, Twiss(beta_x=10, beta_y=10)); assert len(tws) > 4"
+if python -c "import cpymad" 2>/dev/null; then
 step "MAD-X (cpymad) computes twiss" python -c "
 from cpymad.madx import Madx
 m = Madx(stdout=False)
 m.input('qf: quadrupole, l=0.2, k1=1.5; qd: quadrupole, l=0.2, k1=-1.5; d: drift, l=1; fodo: line=(qf,d,qd,d);')
 m.input('beam, particle=electron, energy=0.1; use, sequence=fodo;')
 t = m.twiss(betx=10, bety=10); assert len(t.betx) > 3"
+else
+    skip "MAD-X (cpymad is not in the image; install it into /simba-codes/python to test it)"
+fi
 step "Xsuite computes a periodic twiss" python -c "
 import xtrack as xt
 line = xt.Line(elements=[xt.Quadrupole(length=0.2, k1=1.5), xt.Drift(length=1.0), xt.Quadrupole(length=0.2, k1=-1.5), xt.Drift(length=1.0)])
@@ -180,6 +184,7 @@ step "SIMBA's posix layout resolves every code" bash -c '
         test -x "$SIMCODES/$f" || { echo "missing or not executable: $SIMCODES/$f"; exit 1; }
     done
     test -d "$SIMCODES/ASTRA" && test -d "$SIMCODES/CSRTrack"
+    python -c "import sys; assert \"/simba-codes/python\" in sys.path"
     test -f "$SIMCODES/OPAL/etc/profile.d/opal.sh"'
 
 echo

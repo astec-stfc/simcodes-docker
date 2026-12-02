@@ -25,9 +25,9 @@ Python, in the image's own Python (`/opt/conda/bin/python`, first on `PATH`):
  * [Bmad](https://www.classe.cornell.edu/bmad/) with Tao, through `pytao`
  * [SIMBA](https://github.com/astec-stfc/simba) itself (the latest release at build time), with its `simcodes` and
    `fbpic` extras: [Ocelot](https://github.com/ocelot-collab/ocelot), [Xsuite](https://github.com/xsuite),
-   [Cheetah](https://github.com/desy-ml/cheetah), [Wake-T](https://github.com/AngelFP/Wake-T),
-   [MAD-X](https://github.com/MethodicalAcceleratorDesign/MAD-X) through `cpymad` and [FBPIC](https://github.com/fbpic/fbpic)
-   (on the CPU), at the versions that SIMBA release asks for (`--build-arg SIMBA_SPEC=...` picks another)
+   [Cheetah](https://github.com/desy-ml/cheetah), [Wake-T](https://github.com/AngelFP/Wake-T) and
+   [FBPIC](https://github.com/fbpic/fbpic) (on the CPU), at the versions that SIMBA release asks for
+   (`--build-arg SIMBA_SPEC=...` picks another), but not `cpymad` (below)
  * [ImpactX](https://github.com/BLAST-ImpactX/impactx) (conda-forge, without MPI)
  * [Slipstream](https://github.com/astec-stfc/slipstream) (a GitHub release, `--build-arg SLIPSTREAM_VERSION=...`)
 
@@ -37,10 +37,15 @@ Not in the image:
 
  * [ASTRA](https://www.desy.de/~mpyflo/) and [CSRTrack](https://www.desy.de/xfel-beam/csrtrack/): DESY allows free
    non-commercial use but not redistribution. Download them from DESY yourself and mount them into the image (see
-   [ASTRA and CSRTrack](#astra-and-csrtrack)); the libraries they need (OpenMPI 4.0.3 for parallel ASTRA) are in it
+   [Codes you install yourself](#codes-you-install-yourself)); the libraries they need (OpenMPI 4.0.3 for parallel
+   ASTRA) are in it
+ * [MAD-X](https://github.com/MethodicalAcceleratorDesign/MAD-X), which SIMBA runs through `cpymad`: CERN's licence
+   does not allow passing MAD-X on without permission, and `cpymad` has it built in. Install it yourself from PyPI (see
+   [Codes you install yourself](#codes-you-install-yourself))
  * [GPT](https://www.pulsar.nl/gpt/), which is licensed
  * [RF-Track](https://gitlab.cern.ch/rf-track): its licence (CERN proprietary) allows free use but does not say it may
-   be redistributed; `pip install RF_Track` puts it in the image's Python (or the host's)
+   be redistributed. Install it yourself from PyPI, like `cpymad` (see
+   [Codes you install yourself](#codes-you-install-yourself))
  * [BDSIM](https://github.com/bdsim-collaboration/bdsim): it needs Geant4 and ROOT, which would make the image several
    GB larger
 
@@ -55,7 +60,7 @@ Framework(directory=..., container_runtime="docker")   # SIMBA runs `docker run 
 
 Inside the image, with the image's SIMBA: nothing runs in a second container, and the Python
 codes are the image's. `SIMCODES=/simba-codes` holds links named as SIMBA expects its `posix` layout (`OPAL/bin/opal`,
-`Genesis/genesis4`, `Bmad/lib/libtao.so`, and empty `ASTRA` and `CSRTrack` directories to mount those on), `elegant`,
+`Genesis/genesis4`, `Bmad/lib/libtao.so`, and empty `ASTRA`, `CSRTrack` and `python` directories to mount those on), `elegant`,
 `Pelegant`, `ptarmigan` and `hipace` are on `PATH`, and `TAO_DIR` is set:
 
 ```python
@@ -73,7 +78,7 @@ docker run --rm -v "$PWD/.github/tests:/tests:ro" --entrypoint bash IMAGE /tests
 
 It is not a physics test: the [integration tests](https://github.com/astec-stfc/simba-integration-tests) compare the codes with each other.
 
-## ASTRA and CSRTrack
+## Codes you install yourself
 
 DESY's licence lets anyone download ASTRA and CSRTrack for non-commercial use, but not pass them on, so they are not in the
 image. Download them from DESY's pages, then mount the directories holding them on the empty `/simba-codes/ASTRA` and
@@ -85,7 +90,24 @@ apptainer run --bind ~/astra:/simba-codes/ASTRA,~/csrtrack:/simba-codes/CSRTrack
 ```
 
 `~/astra` holds `Astra` and `generator`, `~/csrtrack` holds `csrtrack_1.204_Linux_x86_64_serial`, all executable.
-The smoke test runs ASTRA and CSRTrack when they are mounted, and skips them otherwise.
+
+MAD-X (through `cpymad`) and RF-Track are Python packages on PyPI that the image cannot carry either. With
+`container_runtime`, SIMBA runs them in the host's Python, so `pip install cpymad RF_Track` there is all it takes. For
+SIMBA inside the image, install them (from PyPI, with the image's own pip, so they are built for the image's Python) into
+a directory of your own, and mount that on `/simba-codes/python`, which is on the image's Python path after its own
+packages:
+
+```bash
+mkdir ~/simba-python
+docker run --rm --user "$(id -u):$(id -g)" -v ~/simba-python:/simba-codes/python IMAGE \
+    -c 'pip install --no-cache-dir --no-deps --target /simba-codes/python cpymad RF_Track'
+docker run -v ~/simba-python:/simba-codes/python:ro ... IMAGE
+```
+
+(`--no-deps`: what they need besides themselves, NumPy and `cpymad`'s `minrpc`, is in the image.) With Apptainer, the
+same with `apptainer exec --bind ~/simba-python:/simba-codes/python simcodes-apptainer.sif pip install ...`.
+
+The smoke test runs ASTRA, CSRTrack and MAD-X when they are mounted, and skips them otherwise.
 
 ## Licences and sources
 
@@ -106,7 +128,6 @@ changes. The GPL codes' source is at the version named here.
 | ImpactX (conda-forge) | 26.10 | BSD-3-Clause-LBNL | [`26.10`](https://github.com/BLAST-ImpactX/impactx/tree/26.10) |
 | Ptarmigan | 1.6.1 | Apache-2.0 | [`v1.6.1`](https://github.com/tgblackburn/ptarmigan/tree/v1.6.1) |
 | Ocelot, Cheetah, Wake-T | as SIMBA asks (`pip show`) | GPL-3 | in the image (Python), and on PyPI |
-| cpymad | as SIMBA asks (`pip show`) | GPL-3; the MAD-X built into it is under CERN's licence | on PyPI |
 | Xsuite, SIMBA | as SIMBA asks (`pip show`) | Apache-2.0 | in the image (Python), and on PyPI |
 | FBPIC | as SIMBA asks (`pip show`) | BSD-3-Clause-LBNL | in the image (Python), and on PyPI |
 | Slipstream | 1.1.0 | Apache-2.0 | [`v1.1.0`](https://github.com/astec-stfc/slipstream/tree/v1.1.0) |

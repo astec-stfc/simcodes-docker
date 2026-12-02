@@ -5,11 +5,14 @@
 #
 # Every code has to start and do one small real thing.  This is not a physics test (the integration tests of
 # github.com/astec-stfc/simba-integration-tests compare the codes with each other through LAURA and SIMBA); it
-# catches a code that no longer links, starts, initialises MPI or finds its data.  GPT is licensed and not in the image.
+# catches a code that no longer links, starts, initialises MPI or finds its data.  GPT is licensed and not in the image;
+# ASTRA and CSRTrack are not in it either (DESY's licence), and are tested only when mounted on /simba-codes/ASTRA and
+# /simba-codes/CSRTrack.
 # A `warn` step reports a known problem without failing the run.
 cd "$(mktemp -d)" || exit 1
 failed=0
 warned=0
+skip() { echo "skip   $1"; }
 step() {  # step NAME COMMAND...: the output is shown only when the command fails
     local name=$1; shift
     if out=$("$@" 2>&1); then echo "ok     $name"; else echo "FAILED $name"; echo "$out" | tail -n 12 | sed 's/^/         /'; failed=$((failed + 1)); fi
@@ -63,8 +66,12 @@ cat > astra.in <<'EOF'
  LSPCH = F
 /
 EOF
-step "ASTRA generator writes a bunch" bash -c '/simcodes/Astra-serial/generator beam.in && test -s beam.ini'
-step "ASTRA tracks it through a drift" bash -c '/simcodes/Astra-serial/Astra astra.in && test -s astra.Log.001'
+if [ -x /simba-codes/ASTRA/Astra ]; then
+    step "ASTRA generator writes a bunch" bash -c '/simba-codes/ASTRA/generator beam.in && test -s beam.ini'
+    step "ASTRA tracks it through a drift" bash -c '/simba-codes/ASTRA/Astra astra.in && test -s astra.Log.001'
+else
+    skip "ASTRA (not in the image; mount it on /simba-codes/ASTRA to test it)"
+fi
 
 # CSRTrack and Genesis need a full input deck to do anything real; here they have to start: some output, and an exit
 # code that is not a loader failure or a crash (126 and up)
@@ -73,7 +80,11 @@ starts() {  # starts PATTERN COMMAND...
     out=$("$@" 2>&1); rc=$?
     [ $rc -lt 126 ] && echo "$out" | grep -qi "$pattern"
 }
-step "CSRTrack starts" bash -c "$(declare -f starts); starts 'csr' /simcodes/CSRTrack-serial/csrtrack_1.204_Linux_x86_64_serial"
+if [ -x /simba-codes/CSRTrack/csrtrack_1.204_Linux_x86_64_serial ]; then
+    step "CSRTrack starts" bash -c "$(declare -f starts); starts 'csr' /simba-codes/CSRTrack/csrtrack_1.204_Linux_x86_64_serial"
+else
+    skip "CSRTrack (not in the image; mount it on /simba-codes/CSRTrack to test it)"
+fi
 step "Genesis 1.3 v4 starts" bash -c "$(declare -f starts); starts 'genesis' /simcodes/Genesis/genesis4 -h"
 step "HiPACE++ starts (AMReX initialises)" bash -c "$(declare -f starts); starts 'AMReX .* initialized' /simcodes/HiPACE/hipace"
 
@@ -165,9 +176,10 @@ tao = Tao('-lat fodo.bmad -noplot'); assert tao.lat_list('*', 'ele.name')"
 step "SIMCODES and TAO_DIR are set" bash -c 'test "$SIMCODES" = /simba-codes && test -d "$TAO_DIR"'
 step "elegant, Pelegant, ptarmigan and hipace are on PATH" bash -c 'command -v elegant && command -v Pelegant && command -v ptarmigan && command -v hipace'
 step "SIMBA's posix layout resolves every code" bash -c '
-    for f in ASTRA/Astra ASTRA/generator CSRTrack/csrtrack_1.204_Linux_x86_64_serial Genesis/genesis4 OPAL/bin/opal Bmad/lib/libtao.so; do
+    for f in Genesis/genesis4 OPAL/bin/opal Bmad/lib/libtao.so; do
         test -x "$SIMCODES/$f" || { echo "missing or not executable: $SIMCODES/$f"; exit 1; }
     done
+    test -d "$SIMCODES/ASTRA" && test -d "$SIMCODES/CSRTrack"
     test -f "$SIMCODES/OPAL/etc/profile.d/opal.sh"'
 
 echo

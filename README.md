@@ -13,10 +13,8 @@ moves; publishing a GitHub release publishes `:<release tag>`, which does not, s
 Compiled, under `/simcodes`:
 
  * [Elegant](https://github.com/rtsoliday/elegant) and Pelegant (with [SDDS](https://github.com/rtsoliday/SDDS))
- * [CSRTrack](https://www.desy.de/xfel-beam/csrtrack/)
- * [ASTRA](https://www.desy.de/~mpyflo/), serial and parallel
-   * [OpenMPI 4.0.3](https://www.open-mpi.org/software/ompi/v4.0/)
  * [OPAL](https://github.com/OPALX-project/OPAL.git)
+   * [OpenMPI 4.0.3](https://www.open-mpi.org/software/ompi/v4.0/)
    * [H5Hut](https://github.com/eth-cscs/h5hut) Not authorative
  * [Genesis](https://github.com/svenreiche/Genesis-1.3-Version4)
  * [HiPACE++](https://github.com/Hi-PACE/hipace) (conda-forge, CPU with OpenMP, in its own conda environment), `hipace` on `PATH`
@@ -37,6 +35,9 @@ The conda-forge builds of ImpactX and HiPACE++ need an x86-64-v3 (AVX2) CPU.
 
 Not in the image:
 
+ * [ASTRA](https://www.desy.de/~mpyflo/) and [CSRTrack](https://www.desy.de/xfel-beam/csrtrack/): DESY allows free
+   non-commercial use but not redistribution. Download them from DESY yourself and mount them into the image (see
+   [ASTRA and CSRTrack](#astra-and-csrtrack)); the libraries they need (OpenMPI 4.0.3 for parallel ASTRA) are in it
  * [GPT](https://www.pulsar.nl/gpt/), which is licensed
  * [RF-Track](https://gitlab.cern.ch/rf-track): its licence (CERN proprietary) allows free use but does not say it may
    be redistributed; `pip install RF_Track` puts it in the image's Python (or the host's)
@@ -53,9 +54,9 @@ Framework(directory=..., container_runtime="docker")   # SIMBA runs `docker run 
 ```
 
 Inside the image, with the image's SIMBA: nothing runs in a second container, and the Python
-codes are the image's. `SIMCODES=/simba-codes` holds links named as SIMBA expects its `posix` layout (`ASTRA/Astra`,
-`CSRTrack/...`, `OPAL/bin/opal`, `Genesis/genesis4`, `Bmad/lib/libtao.so`), `elegant`, `Pelegant`, `ptarmigan` and
-`hipace` are on `PATH`, and `TAO_DIR` is set:
+codes are the image's. `SIMCODES=/simba-codes` holds links named as SIMBA expects its `posix` layout (`OPAL/bin/opal`,
+`Genesis/genesis4`, `Bmad/lib/libtao.so`, and empty `ASTRA` and `CSRTrack` directories to mount those on), `elegant`,
+`Pelegant`, `ptarmigan` and `hipace` are on `PATH`, and `TAO_DIR` is set:
 
 ```python
 Framework(directory=..., simcodes=os.environ["SIMCODES"])   # no container_runtime
@@ -72,14 +73,47 @@ docker run --rm -v "$PWD/.github/tests:/tests:ro" --entrypoint bash IMAGE /tests
 
 It is not a physics test: the [integration tests](https://github.com/astec-stfc/simba-integration-tests) compare the codes with each other.
 
-## ASTRA and CSRTrack when DESY is down
+## ASTRA and CSRTrack
 
-Both are only distributed from DESY's user pages, which are down at times. The Dockerfile runs `.github/docker/fetch-desy.sh` for
-each file: it downloads it and keeps the download only if its sha256 is the one in [`vendor/desy/SHA256SUMS`](vendor/desy/);
-if DESY does not answer, or answers with another file, it uses the known-good copy in `vendor/desy` and prints a warning
-(`fetch-desy: WARNING ...`) in the build log. A build gives the same image either way, on GitHub as anywhere else.
-`--build-arg FETCH_DESY_SKIP=1` does not try DESY at all. See [`vendor/desy/README.md`](vendor/desy/README.md) for where the
-files came from and how to replace one.
+DESY's licence lets anyone download ASTRA and CSRTrack for non-commercial use, but not pass them on, so they are not in the
+image. Download them from DESY's pages, then mount the directories holding them on the empty `/simba-codes/ASTRA` and
+`/simba-codes/CSRTrack`, where SIMBA looks for them:
+
+```bash
+docker run -v ~/astra:/simba-codes/ASTRA:ro -v ~/csrtrack:/simba-codes/CSRTrack:ro ... IMAGE
+apptainer run --bind ~/astra:/simba-codes/ASTRA,~/csrtrack:/simba-codes/CSRTrack simcodes-apptainer.sif
+```
+
+`~/astra` holds `Astra` and `generator`, `~/csrtrack` holds `csrtrack_1.204_Linux_x86_64_serial`, all executable.
+The smoke test runs ASTRA and CSRTrack when they are mounted, and skips them otherwise.
+
+## Licences and sources
+
+The licence of every code is in [`LICENSES/`](LICENSES/), and in the image under `/simcodes/LICENSES` (`GPL-3.0.txt` is
+the GPL for the codes that only refer to it). The texts are taken at the versions below; update them when a version
+changes. The GPL codes' source is at the version named here.
+
+| code | version | licence | source |
+|------|---------|---------|--------|
+| Elegant, Pelegant | 2026.4.0 | Argonne/UChicago open licence | [`elegant-2026.4.0`](https://github.com/rtsoliday/elegant/tree/elegant-2026.4.0) |
+| SDDS (in Elegant, and `defns.rpn`) | `master` at build time | Argonne/UChicago open licence | [SDDS](https://github.com/rtsoliday/SDDS) |
+| OPAL | 2024.1.0 | GPL-3 | [`OPAL-2024.1.0`](https://github.com/OPALX-project/OPAL/tree/OPAL-2024.1.0), built by this repo's Dockerfile |
+| H5hut | `master` at build time | BSD-3-Clause-LBNL | [H5hut](https://github.com/eth-cscs/h5hut) |
+| OpenMPI | 4.0.3 | BSD-3-Clause | [openmpi-4.0.3.tar.gz](https://download.open-mpi.org/release/open-mpi/v4.0/openmpi-4.0.3.tar.gz) |
+| Genesis 1.3 v4 (conda-forge) | 4.6.16 | GPL-3 | [`v4.6.16`](https://github.com/svenreiche/Genesis-1.3-Version4/tree/v4.6.16) |
+| Bmad, Tao (conda-forge) | the latest at build time (`conda list bmad`) | GPL-3 | the [bmad-ecosystem](https://github.com/bmad-sim/bmad-ecosystem/releases) release of that version |
+| HiPACE++ (conda-forge) | 26.05 | BSD-3-Clause-LBNL | [`v26.05`](https://github.com/Hi-PACE/hipace/tree/v26.05) |
+| ImpactX (conda-forge) | 26.10 | BSD-3-Clause-LBNL | [`26.10`](https://github.com/BLAST-ImpactX/impactx/tree/26.10) |
+| Ptarmigan | 1.6.1 | Apache-2.0 | [`v1.6.1`](https://github.com/tgblackburn/ptarmigan/tree/v1.6.1) |
+| Ocelot, Cheetah, Wake-T | as SIMBA asks (`pip show`) | GPL-3 | in the image (Python), and on PyPI |
+| cpymad | as SIMBA asks (`pip show`) | GPL-3; the MAD-X built into it is under CERN's licence | on PyPI |
+| Xsuite, SIMBA | as SIMBA asks (`pip show`) | Apache-2.0 | in the image (Python), and on PyPI |
+| FBPIC | as SIMBA asks (`pip show`) | BSD-3-Clause-LBNL | in the image (Python), and on PyPI |
+| Slipstream | 1.1.0 | Apache-2.0 | [`v1.1.0`](https://github.com/astec-stfc/slipstream/tree/v1.1.0) |
+
+The libraries the codes link come from AlmaLinux 9 and EPEL packages (sources in their source RPMs) and from
+conda-forge (`conda list` gives each package's version; its licence is on its conda-forge feedstock). The Python packages
+installed with pip carry their licences in their `*.dist-info` directories.
 
 ## Known issues
 

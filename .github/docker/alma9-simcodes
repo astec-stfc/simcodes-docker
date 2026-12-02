@@ -14,7 +14,7 @@ RUN dnf install epel-release -y -q && \
 
 RUN dnf group install "Development Tools" -y -q
 
-RUN dnf install cmake git gsl-devel fftw-devel lapack lapack-devel blas blas-devel gfortran mpich mpich-devel openmpi openmpi-devel hdf5 hdf5-devel hdf5-openmpi hdf5-openmpi-devel boost-devel libtiff libtiff-devel gd gd-devel mold -y -q
+RUN dnf install cmake git which gsl-devel fftw-devel lapack lapack-devel blas blas-devel gfortran mpich mpich-devel openmpi openmpi-devel hdf5 hdf5-devel hdf5-openmpi hdf5-openmpi-devel boost-devel libtiff libtiff-devel gd gd-devel mold -y -q
 
 # openmpi/hdf5-openmpi install under a non-default prefix (EL9 "environment modules" layout)
 ENV PATH=/usr/lib64/openmpi/bin:$PATH
@@ -38,34 +38,10 @@ RUN git clone https://github.com/rtsoliday/elegant.git &&\
 ENV RPN_DEFNS=/simcodes/SDDS/defns.rpn
 
 #########################################################################
-# ASTRA and CSRTrack come from DESY's user pages, which are down at times
+# OpenMPI 4.0.3
 #########################################################################
-# fetch-desy downloads a file and keeps the download only if its sha256 is the one in vendor/desy/SHA256SUMS; if DESY does
-# not answer, or answers with another file, it uses the known-good copy in vendor/desy and says so in the build log.
-# --build-arg FETCH_DESY_SKIP=1 does not try DESY at all.
-COPY vendor/desy /vendor/desy
-COPY .github/docker/fetch-desy.sh /usr/local/bin/fetch-desy
-ARG FETCH_DESY_SKIP=0
-RUN chmod +x /usr/local/bin/fetch-desy
-
-#########################################################################
-# ASTRA (single code and parallel)
-#########################################################################
-
-RUN mkdir Astra-serial &&\
-    cd Astra-serial &&\
-    fetch-desy astra-serial/Astra https://www.desy.de/~mpyflo/Astra_for_64_Bit_Linux/Astra && \
-    fetch-desy astra-serial/generator https://www.desy.de/~mpyflo/Astra_for_64_Bit_Linux/generator && \
-    chmod +x Astra generator
-
-RUN mkdir Astra-parallel && \
-    cd Astra-parallel && \
-    fetch-desy astra-parallel/Astra https://www.desy.de/~mpyflo/Parallel_Astra_for_Linux/Astra && \
-    chmod +x Astra Astra
-
-#########################################################################
-# OpenMPI 4.0.3 (needed for Astra)
-#########################################################################
+# OPAL and H5hut build against it (see the OPAL note).  ASTRA and CSRTrack are not in the image (DESY's licence does not
+# allow redistributing them), but a parallel ASTRA that the user mounts in runs with this OpenMPI too.
 RUN wget --no-verbose https://download.open-mpi.org/release/open-mpi/v4.0/openmpi-4.0.3.tar.gz && \
     tar zxf openmpi-4.0.3.tar.gz && \
     mkdir openmpi-4.0.3-install && \ 
@@ -77,20 +53,6 @@ RUN wget --no-verbose https://download.open-mpi.org/release/open-mpi/v4.0/openmp
     rm -rf openmpi-4.0.3.tar.gz && \
     rm -rf openmpi-4.0.3
 ENV LD_LIBRARY_PATH=/simcodes/openmpi-4.0.3-install/lib/:/usr/lib64/openmpi/lib:/usr/local/lib
-
-#########################################################################
-# CSRTRack
-#########################################################################
-
-RUN mkdir CSRTrack-serial && \
-    cd CSRTrack-serial && \
-    fetch-desy csrtrack-serial/csrtrack_1.204_Linux_x86_64_serial https://www.desy.de/xfel-beam/csrtrack/files/csrtrack_1.204_Linux_x86_64_serial && \
-    chmod +x csrtrack_1.204_Linux_x86_64_serial
-
-RUN mkdir CSRTrack-parallel && \
-    cd CSRTrack-parallel && \
-    fetch-desy csrtrack-parallel/csrtrack_1.204_Linux_x86_64_OpenMPI_1.4.3 https://www.desy.de/xfel-beam/csrtrack/files/csrtrack_1.204_Linux_x86_64_OpenMPI_1.4.3 && \
-    chmod +x csrtrack_1.204_Linux_x86_64_OpenMPI_1.4.3
 
 #########################################################################
 # OPAL
@@ -180,10 +142,6 @@ ENV RPN_DEFNS=/simcodes/SDDS/defns.rpn
 
 COPY --from=build /simcodes/SDDS/defns.rpn /simcodes/SDDS/defns.rpn
 COPY --from=build /simcodes/elegant/bin/Linux-x86_64 /simcodes/elegant/bin/Linux-x86_64
-COPY --from=build /simcodes/Astra-serial /simcodes/Astra-serial
-COPY --from=build /simcodes/Astra-parallel /simcodes/Astra-parallel
-COPY --from=build /simcodes/CSRTrack-serial /simcodes/CSRTrack-serial
-COPY --from=build /simcodes/CSRTrack-parallel /simcodes/CSRTrack-parallel
 COPY --from=build /simcodes/openmpi-4.0.3-install /simcodes/openmpi-4.0.3-install
 COPY --from=build /simcodes/OPAL-install /simcodes/OPAL-install
 COPY --from=build /usr/local/lib /usr/local/lib
@@ -200,7 +158,8 @@ RUN wget --no-verbose https://repo.anaconda.com/miniconda/Miniconda3-latest-Linu
 ENV PATH=/opt/conda/bin:$PATH
 # Last on LD_LIBRARY_PATH for Python: a pip wheel (torch, ...) has no RPATH to conda's libstdc++, so without this it
 # loads the system's older one first, and conda's h5py, which needs the newer one, then fails to import.  (Nothing
-# compiled above needs it: Astra-parallel links no HDF5, and the conda programs find their own libraries by RPATH.)
+# compiled above needs it, nor does a mounted parallel ASTRA, which links no HDF5; the conda programs find their own
+# libraries by RPATH.)
 ENV LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/conda/lib
 
 # Initialise conda
@@ -258,16 +217,10 @@ RUN /opt/conda/bin/pip install --no-cache-dir --quiet torch --index-url https://
 #########################################################################
 # Verify every code/package installed above is actually usable
 #########################################################################
-# Note: CSRTrack-parallel is linked against OpenMPI 1.4.3 (soname libmpi.so.0),
-# an ABI no longer available on any current distro; it isn't wired into SIMBA's
-# docker/apptainer Executables.yaml (only serial CSRTrack is), so it's kept for
-# reference but excluded from this executability gate.
 # ldd is given the real file: the conda programs are linked here, and their RPATH ($ORIGIN/../lib) is relative to the
 # real file, as it is when they run, but ldd would take it relative to the link.
 RUN set -e; \
     for f in \
-        /simcodes/Astra-serial/Astra /simcodes/Astra-serial/generator /simcodes/Astra-parallel/Astra \
-        /simcodes/CSRTrack-serial/csrtrack_1.204_Linux_x86_64_serial \
         /simcodes/elegant/bin/Linux-x86_64/elegant /simcodes/elegant/bin/Linux-x86_64/Pelegant \
         /simcodes/OPAL-install/bin/opal /simcodes/Genesis/genesis4 /simcodes/HiPACE/hipace /simcodes/Ptarmigan/ptarmigan; \
     do \
@@ -294,12 +247,13 @@ print('cpymad', cpymad.__version__)"
 # SIMBA layout: SIMBA can run inside this image with `simcodes=/simba-codes` and no container runtime
 #########################################################################
 # SIMBA looks for its codes under <simcodes>/<NAME>/ (the `posix` section of its Executables.yaml); the codes above
-# are built under other names, so the directories SIMBA expects are links to them.  `elegant` and `Pelegant` are
+# are built under other names, so the directories SIMBA expects are links to them.  ASTRA and CSRTrack are not in the
+# image (DESY's licence does not allow redistributing them): their directories are empty, for the user's own copies to be
+# mounted on (`-v ~/astra:/simba-codes/ASTRA:ro`, `--bind` for Apptainer).  `elegant` and `Pelegant` are
 # looked up on PATH, and so are `ptarmigan` and `hipace`.  The OPAL profile script that SIMBA sources has nothing to
 # set: the image has the environment.
 RUN mkdir -p /simba-codes/OPAL/bin /simba-codes/OPAL/etc/profile.d && \
-    ln -s /simcodes/Astra-serial /simba-codes/ASTRA && \
-    ln -s /simcodes/CSRTrack-serial /simba-codes/CSRTrack && \
+    mkdir /simba-codes/ASTRA /simba-codes/CSRTrack && \
     ln -s /simcodes/Genesis /simba-codes/Genesis && \
     ln -s /opt/conda /simba-codes/Bmad && \
     ln -s /simcodes/OPAL-install/bin/opal /simba-codes/OPAL/bin/opal && \
@@ -310,6 +264,9 @@ RUN mkdir -p /simba-codes/OPAL/bin /simba-codes/OPAL/etc/profile.d && \
     ln -s /simcodes/HiPACE/hipace /usr/local/bin/hipace
 ENV SIMCODES=/simba-codes
 ENV TAO_DIR=/opt/conda/share/doc/tao/
+
+# the licences of the codes (README.md, "Licences and sources")
+COPY LICENSES /simcodes/LICENSES
 
 #########################################################################
 # Xwindows path

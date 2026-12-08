@@ -35,7 +35,7 @@ The conda-forge builds of ImpactX and HiPACE++ need an x86-64-v3 (AVX2) CPU.
 
 Not in the image:
 
- * [ASTRA](https://www.desy.de/~mpyflo/) and [CSRTrack](https://www.desy.de/xfel-beam/csrtrack/): DESY allows free
+ * [ASTRA](https://mpy.desy.de/astra/) and [CSRTrack](https://www.desy.de/xfel-beam/csrtrack/): DESY allows free
    non-commercial use but not redistribution. Download them from DESY yourself and mount them into the image (see
    [Codes you install yourself](#codes-you-install-yourself)); the libraries they need (OpenMPI 4.0.3 for parallel
    ASTRA) are in it
@@ -91,6 +91,17 @@ apptainer run --bind ~/astra:/simba-codes/ASTRA,~/csrtrack:/simba-codes/CSRTrack
 ```
 
 `~/astra` holds `Astra` and `generator`, `~/csrtrack` holds `csrtrack_1.204_Linux_x86_64_serial`, all executable.
+ASTRA (v4.0, 64-bit Linux) is on [DESY's ASTRA page](https://mpy.desy.de/astra/); to fetch it into `~/astra`:
+
+```bash
+ASTRA_URL=https://mpy.desy.de/sites/sites_desygroups/sites_extern/site_mpy/content/e329535/e329669/toggle_text329670
+mkdir -p ~/astra && cd ~/astra && \
+    curl -fsSL -o Astra "$ASTRA_URL/text329671/Astr.Astra" && \
+    curl -fsSL -o generator "$ASTRA_URL/text329672/generato.generator" && \
+    chmod +x Astra generator
+```
+
+The parallel ASTRA (OpenMPI) is on the same page, under "Parallel ASTRA for 64bit Linux".
 
 GPT is licensed by Pulsar Physics and comes with its licence key. Mount your installation (the directory with `bin/gpt`,
 `bin/gdfa`, `bin/mr`, ...) on the empty `/simba-codes/GPT`, and pass the key in `GPTLICENSE`:

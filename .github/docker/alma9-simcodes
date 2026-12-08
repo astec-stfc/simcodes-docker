@@ -134,7 +134,7 @@ RUN microdnf install wget dnf -y && microdnf clean all && \
     dnf install -y -q \
         blas lapack fftw-libs-double libgfortran libgomp libquadmath gsl hdf5-openmpi mpich libibverbs librdmacm \
         boost-chrono boost-filesystem boost-iostreams boost-regex boost-serialization boost-system boost-timer \
-        openssh-clients gcc && \
+        openssh-clients gcc git && \
     dnf clean all
 
 ENV LD_LIBRARY_PATH=/simcodes/openmpi-4.0.3-install/lib/:/usr/lib64/openmpi/lib:/usr/local/lib
@@ -175,7 +175,7 @@ RUN conda tos accept --override-channels --channel https://repo.anaconda.com/pkg
 # BMAD
 #########################################################################
 # conda clean: the downloaded package tarballs would otherwise stay in the image
-RUN conda install ipython numpy h5py pydantic bmad pytao -c conda-forge -y --quiet && \
+RUN conda install ipython numpy h5py pydantic "bmad=20261128" "pytao>=1.5" -c conda-forge -y --quiet && \
     conda clean -afy
 
 #########################################################################
@@ -191,8 +191,8 @@ RUN conda install genesis4=4.6.16 -c conda-forge -y --quiet && \
 # against another AMReX than ImpactX)
 #########################################################################
 # nompi: SIMBA runs ImpactX in its own process.  conda-forge builds both for x86-64-v3 (AVX2) CPUs.
-RUN conda install "impactx=26.10=nompi*" -c conda-forge -y --quiet && \
-    conda create -n hipace "hipace=26.05" -c conda-forge -y --quiet && \
+RUN conda install "impactx=26.11=nompi_dp*" -c conda-forge -y --quiet && \
+    conda create -n hipace "hipace=26.11" -c conda-forge -y --quiet && \
     conda clean -afy && \
     mkdir -p /simcodes/HiPACE && \
     ln -s /opt/conda/envs/hipace/bin/hipace.NOMPI.OMP.DP.LF /simcodes/HiPACE/hipace
@@ -211,7 +211,7 @@ RUN conda install "impactx=26.10=nompi*" -c conda-forge -y --quiet && \
 # Cheetah and Slipstream need torch, and torch from PyPI brings the CUDA libraries (several GB); the image runs on
 # CPUs, so the CPU build goes in first and pip keeps it.
 ARG SIMBA_SPEC="simba-accelerator[simcodes,fbpic]"
-ARG SLIPSTREAM_VERSION=v1.1.0
+ARG SLIPSTREAM_VERSION=v1.3.0
 RUN /opt/conda/bin/pip install --no-cache-dir --quiet torch --index-url https://download.pytorch.org/whl/cpu && \
     /opt/conda/bin/pip install --no-cache-dir --quiet "$SIMBA_SPEC" \
         "slipstream-accel @ https://github.com/astec-stfc/slipstream/archive/refs/tags/${SLIPSTREAM_VERSION}.tar.gz" && \

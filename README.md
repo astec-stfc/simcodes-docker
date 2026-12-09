@@ -29,6 +29,9 @@ Python, in the image's own Python (`/opt/conda/bin/python`, first on `PATH`):
    [FBPIC](https://github.com/fbpic/fbpic) (on the CPU), at the versions that SIMBA release asks for
    (`--build-arg SIMBA_SPEC=...` picks another), but not `cpymad` (below)
  * [ImpactX](https://github.com/BLAST-ImpactX/impactx) (conda-forge, without MPI)
+ * [TBB](https://github.com/uxlfoundation/oneTBB) (`tbb`), so that numba (FBPIC, Wake-T) uses its TBB threading layer:
+   numba's OpenMP layer would reset the OpenMP thread count that ImpactX shares, and ImpactX then fails with "Not
+   enough tiles for the number of OpenMP threads"
  * [Slipstream](https://github.com/astec-stfc/slipstream) (a GitHub release, `--build-arg SLIPSTREAM_VERSION=...`)
 
 The conda-forge builds of ImpactX and HiPACE++ need an x86-64-v3 (AVX2) CPU.
@@ -62,7 +65,7 @@ Framework(directory=..., container_runtime="docker")   # SIMBA runs `docker run 
 Inside the image, with the image's SIMBA: nothing runs in a second container, and the Python
 codes are the image's. `SIMCODES=/simba-codes` holds links named as SIMBA expects its `posix` layout (`OPAL/bin/opal`,
 `Genesis/genesis4`, `Bmad/lib/libtao.so`, and empty `ASTRA`, `CSRTrack` and `python` directories to mount those on), `elegant`,
-`Pelegant`, `ptarmigan` and `hipace` are on `PATH`, and `TAO_DIR` is set:
+`Pelegant`, `ptarmigan`, `hipace` and the SDDS toolkit (`sdds2stream`, `sddsprocess`, ...) are on `PATH`, and `TAO_DIR` is set:
 
 ```python
 Framework(directory=..., simcodes=os.environ["SIMCODES"])   # no container_runtime
@@ -140,19 +143,19 @@ changes. The GPL codes' source is at the version named here.
 | code | version | licence | source |
 |------|---------|---------|--------|
 | Elegant, Pelegant | 2026.4.0 | Argonne/UChicago open licence | [`elegant-2026.4.0`](https://github.com/rtsoliday/elegant/tree/elegant-2026.4.0) |
-| SDDS (in Elegant, and `defns.rpn`) | `master` at build time | Argonne/UChicago open licence | [SDDS](https://github.com/rtsoliday/SDDS) |
+| SDDS (in Elegant, the toolkit in `/simcodes/SDDS/bin/Linux-x86_64`, and `defns.rpn`) | `master` at build time | Argonne/UChicago open licence | [SDDS](https://github.com/rtsoliday/SDDS) |
 | OPAL | 2024.1.0 | GPL-3 | [`OPAL-2024.1.0`](https://github.com/OPALX-project/OPAL/tree/OPAL-2024.1.0), built by this repo's Dockerfile |
 | H5hut | `master` at build time | BSD-3-Clause-LBNL | [H5hut](https://github.com/eth-cscs/h5hut) |
 | OpenMPI | 4.0.3 | BSD-3-Clause | [openmpi-4.0.3.tar.gz](https://download.open-mpi.org/release/open-mpi/v4.0/openmpi-4.0.3.tar.gz) |
 | Genesis 1.3 v4 (conda-forge) | 4.6.16 | GPL-3 | [`v4.6.16`](https://github.com/svenreiche/Genesis-1.3-Version4/tree/v4.6.16) |
 | Bmad, Tao (conda-forge) | the latest at build time (`conda list bmad`) | GPL-3 | the [bmad-ecosystem](https://github.com/bmad-sim/bmad-ecosystem/releases) release of that version |
-| HiPACE++ (conda-forge) | 26.05 | BSD-3-Clause-LBNL | [`v26.05`](https://github.com/Hi-PACE/hipace/tree/v26.05) |
-| ImpactX (conda-forge) | 26.10 | BSD-3-Clause-LBNL | [`26.10`](https://github.com/BLAST-ImpactX/impactx/tree/26.10) |
+| HiPACE++ (conda-forge) | 26.11 | BSD-3-Clause-LBNL | [`v26.11`](https://github.com/Hi-PACE/hipace/tree/v26.11) |
+| ImpactX (conda-forge) | 26.11 | BSD-3-Clause-LBNL | [`26.11`](https://github.com/BLAST-ImpactX/impactx/tree/26.11) |
 | Ptarmigan | 1.6.1 | Apache-2.0 | [`v1.6.1`](https://github.com/tgblackburn/ptarmigan/tree/v1.6.1) |
 | Ocelot, Cheetah, Wake-T | as SIMBA asks (`pip show`) | GPL-3 | in the image (Python), and on PyPI |
 | Xsuite, SIMBA | as SIMBA asks (`pip show`) | Apache-2.0 | in the image (Python), and on PyPI |
 | FBPIC | as SIMBA asks (`pip show`) | BSD-3-Clause-LBNL | in the image (Python), and on PyPI |
-| Slipstream | 1.1.0 | Apache-2.0 | [`v1.1.0`](https://github.com/astec-stfc/slipstream/tree/v1.1.0) |
+| Slipstream | 1.3.0 | Apache-2.0 | [`v1.3.0`](https://github.com/astec-stfc/slipstream/tree/v1.3.0) |
 
 The libraries the codes link come from AlmaLinux 9 and EPEL packages (sources in their source RPMs) and from
 conda-forge (`conda list` gives each package's version; its licence is on its conda-forge feedstock). The Python packages

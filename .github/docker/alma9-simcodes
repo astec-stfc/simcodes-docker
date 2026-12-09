@@ -134,7 +134,7 @@ RUN microdnf install wget dnf -y && microdnf clean all && \
     dnf install -y -q \
         blas lapack fftw-libs-double libgfortran libgomp libquadmath gsl hdf5-openmpi mpich libibverbs librdmacm \
         boost-chrono boost-filesystem boost-iostreams boost-regex boost-serialization boost-system boost-timer \
-        openssh-clients gcc && \
+        openssh-clients gcc git && \
     dnf clean all
 
 ENV LD_LIBRARY_PATH=/simcodes/openmpi-4.0.3-install/lib/:/usr/lib64/openmpi/lib:/usr/local/lib
@@ -142,6 +142,10 @@ ENV RPN_DEFNS=/simcodes/SDDS/defns.rpn
 
 COPY --from=build /simcodes/SDDS/defns.rpn /simcodes/SDDS/defns.rpn
 COPY --from=build /simcodes/elegant/bin/Linux-x86_64 /simcodes/elegant/bin/Linux-x86_64
+# The SDDS toolkit (sdds2stream, sddsprocess, ... ): SIMBA and LAURA call sdds2stream to read elegant's output. Last on
+# PATH, so it shadows nothing.
+COPY --from=build /simcodes/SDDS/bin/Linux-x86_64 /simcodes/SDDS/bin/Linux-x86_64
+ENV PATH=$PATH:/simcodes/SDDS/bin/Linux-x86_64
 COPY --from=build /simcodes/openmpi-4.0.3-install /simcodes/openmpi-4.0.3-install
 COPY --from=build /simcodes/OPAL-install /simcodes/OPAL-install
 COPY --from=build /usr/local/lib /usr/local/lib
@@ -175,7 +179,7 @@ RUN conda tos accept --override-channels --channel https://repo.anaconda.com/pkg
 # BMAD
 #########################################################################
 # conda clean: the downloaded package tarballs would otherwise stay in the image
-RUN conda install ipython numpy h5py pydantic bmad pytao -c conda-forge -y --quiet && \
+RUN conda install ipython numpy h5py pydantic "bmad=20261128" "pytao>=1.5" -c conda-forge -y --quiet && \
     conda clean -afy
 
 #########################################################################
@@ -191,8 +195,8 @@ RUN conda install genesis4=4.6.16 -c conda-forge -y --quiet && \
 # against another AMReX than ImpactX)
 #########################################################################
 # nompi: SIMBA runs ImpactX in its own process.  conda-forge builds both for x86-64-v3 (AVX2) CPUs.
-RUN conda install "impactx=26.10=nompi*" -c conda-forge -y --quiet && \
-    conda create -n hipace "hipace=26.05" -c conda-forge -y --quiet && \
+RUN conda install "impactx=26.11=nompi_dp*" -c conda-forge -y --quiet && \
+    conda create -n hipace "hipace=26.11" -c conda-forge -y --quiet && \
     conda clean -afy && \
     mkdir -p /simcodes/HiPACE && \
     ln -s /opt/conda/envs/hipace/bin/hipace.NOMPI.OMP.DP.LF /simcodes/HiPACE/hipace
@@ -210,10 +214,14 @@ RUN conda install "impactx=26.10=nompi*" -c conda-forge -y --quiet && \
 # install both from PyPI into /simba-codes/python (see the SIMBA layout below).
 # Cheetah and Slipstream need torch, and torch from PyPI brings the CUDA libraries (several GB); the image runs on
 # CPUs, so the CPU build goes in first and pip keeps it.
+# tbb: numba's preferred threading layer.  Without it numba falls back to its OpenMP layer, which calls
+# omp_set_num_threads(NUMBA_NUM_THREADS) on the libgomp that AMReX shares.  Once FBPIC or Wake-T has run a parallel
+# kernel, every later ImpactX call in that process then runs on all logical CPUs instead of AMReX's choice, and
+# ImpactX stops with "Not enough tiles for the number of OpenMP threads" (seen in SIMBA's unit tests).
 ARG SIMBA_SPEC="simba-accelerator[simcodes,fbpic]"
-ARG SLIPSTREAM_VERSION=v1.1.0
+ARG SLIPSTREAM_VERSION=v1.3.0
 RUN /opt/conda/bin/pip install --no-cache-dir --quiet torch --index-url https://download.pytorch.org/whl/cpu && \
-    /opt/conda/bin/pip install --no-cache-dir --quiet "$SIMBA_SPEC" \
+    /opt/conda/bin/pip install --no-cache-dir --quiet "$SIMBA_SPEC" tbb \
         "slipstream-accel @ https://github.com/astec-stfc/slipstream/archive/refs/tags/${SLIPSTREAM_VERSION}.tar.gz" && \
     /opt/conda/bin/pip uninstall -y --quiet cpymad
 
@@ -225,7 +233,8 @@ RUN /opt/conda/bin/pip install --no-cache-dir --quiet torch --index-url https://
 RUN set -e; \
     for f in \
         /simcodes/elegant/bin/Linux-x86_64/elegant /simcodes/elegant/bin/Linux-x86_64/Pelegant \
-        /simcodes/OPAL-install/bin/opal /simcodes/Genesis/genesis4 /simcodes/HiPACE/hipace /simcodes/Ptarmigan/ptarmigan; \
+        /simcodes/OPAL-install/bin/opal /simcodes/Genesis/genesis4 /simcodes/HiPACE/hipace /simcodes/Ptarmigan/ptarmigan \
+        /simcodes/SDDS/bin/Linux-x86_64/sdds2stream /simcodes/SDDS/bin/Linux-x86_64/sddsprocess; \
     do \
         test -x "$f" || { echo "NOT EXECUTABLE: $f"; exit 1; }; \
         r=$(readlink -f "$f"); \
@@ -244,7 +253,10 @@ print('impactx', md.version('impactx'), 'fbpic', md.version('fbpic'), 'slipstrea
 print('ocelot', ocelot.__version__); \
 print('xsuite', xsuite.__version__); \
 print('cheetah', cheetah.__version__); \
-print('wake_t OK')"
+print('wake_t OK'); \
+import numba, numpy; numba.vectorize(['f8(f8)'], target='parallel')(lambda x: x + 1.0)(numpy.ones(8)); \
+assert numba.threading_layer() == 'tbb', 'numba threading layer: ' + numba.threading_layer(); \
+print('numba threading layer tbb')"
 
 #########################################################################
 # SIMBA layout: SIMBA can run inside this image with `simcodes=/simba-codes` and no container runtime
